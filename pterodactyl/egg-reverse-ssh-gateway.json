@@ -5,7 +5,7 @@
     "update_url": null
   },
   "name": "Reverse SSH Tunnel Gateway",
-  "author": "ugovi00",
+  "author": "ugovi00@gmail.com",
   "description": "OpenSSH reverse tunnel gateway for Pterodactyl.",
   "features": [],
   "docker_images": {
