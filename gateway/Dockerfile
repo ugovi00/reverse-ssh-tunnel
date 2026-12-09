@@ -3,8 +3,7 @@ FROM debian:bookworm-slim
 ENV DEBIAN_FRONTEND=noninteractive
 
 # Instalacja serwera SSH i wymaganych narzędzi
-RUN apt-get update 
-    && apt-get install -y --no-install-recommends 
+RUN apt-get update && apt-get install -y --no-install-recommends 
         openssh-server 
         ca-certificates 
         bash 
