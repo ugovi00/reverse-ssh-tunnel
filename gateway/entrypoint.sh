@@ -1,55 +1,85 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+
 : "${SERVER_PORT:?Pterodactyl must provide SERVER_PORT}"
 : "${REVERSE_LISTEN_PORT:?Set the additional reverse allocation port}"
 : "${TUNNEL_PUBLIC_KEY:?Set PC SSH public key in the Egg}"
+
 for port in "$SERVER_PORT" "$REVERSE_LISTEN_PORT"; do
-  [[ "$port" =~ ^[0-9]+$ ]] && (( port >= 1 && port <= 65535 )) || { echo "[ERROR] Invalid port: $port"; exit 1; }
+    if ! [[ "$port" =~ ^[0-9]+$ ]] || (( port < 1 || port > 65535 )); then
+        echo "[ERROR] Invalid port: $port"
+        exit 1
+    fi
 done
+
+if (( SERVER_PORT == REVERSE_LISTEN_PORT )); then
+    echo "[ERROR] SSH port and reverse port must be different."
+    exit 1
+fi
+
+echo "[INFO] Running as:"
+id
+
+# Katalogi znajdują się na trwałym wolumenie Pterodactyl.
+install -d -m 700 /home/container/.ssh
 install -d -m 700 /home/container/.ssh-host
-if [[ ! -s /home/container/.ssh-host/ssh_host_ed25519_key ]]; then
-  ssh-keygen -q -t ed25519 -N '' -f /home/container/.ssh-host/ssh_host_ed25519_key
+
+# Klucz hosta Dropbear jest osobny od dotychczasowego klucza OpenSSH.
+HOSTKEY=/home/container/.ssh-host/dropbear_ed25519_host_key
+
+if [[ ! -s "$HOSTKEY" ]]; then
+    echo "[INFO] Generating persistent Dropbear host key."
+    dropbearkey -t ed25519 -f "$HOSTKEY"
 fi
-chmod 600 /home/container/.ssh-host/ssh_host_ed25519_key
-if ! id tunel-ssh >/dev/null 2>&1; then
-  useradd --create-home --home-dir /home/tunel-ssh --shell /usr/sbin/nologin tunel-ssh
+
+chmod 600 "$HOSTKEY"
+
+# Walidacja klucza publicznego.
+read -r KEY_TYPE KEY_DATA KEY_COMMENT <<< "$TUNNEL_PUBLIC_KEY"
+
+if [[ "$KEY_TYPE" != "ssh-ed25519" || -z "${KEY_DATA:-}" ]]; then
+    echo "[ERROR] TUNNEL_PUBLIC_KEY must be an Ed25519 public key."
+    exit 1
 fi
-install -d -o tunel-ssh -g tunel-ssh -m 700 /home/tunel-ssh/.ssh
-printf '%s\n' "$TUNNEL_PUBLIC_KEY" > /home/tunel-ssh/.ssh/authorized_keys
-chown tunel-ssh:tunel-ssh /home/tunel-ssh/.ssh/authorized_keys
-chmod 600 /home/tunel-ssh/.ssh/authorized_keys
-cat >/etc/ssh/sshd_config <<EOF
-Port ${SERVER_PORT}
-AddressFamily any
-ListenAddress 0.0.0.0
-HostKey /home/container/.ssh-host/ssh_host_ed25519_key
-PidFile /run/sshd.pid
-PermitRootLogin no
-PubkeyAuthentication yes
-PasswordAuthentication no
-KbdInteractiveAuthentication no
-UsePAM no
-AllowUsers tunel-ssh
-AllowTcpForwarding remote
-GatewayPorts clientspecified
-PermitListen 0.0.0.0:${REVERSE_LISTEN_PORT}
-PermitTTY no
-X11Forwarding no
-AllowAgentForwarding no
-AllowStreamLocalForwarding no
-MaxAuthTries 3
-LoginGraceTime 30
-ClientAliveInterval 60
-ClientAliveCountMax 3
-LogLevel VERBOSE
-EOF
-/usr/sbin/sshd -t
-echo "[INFO] Reverse SSH gateway is starting."
-echo "[INFO] SSH listener: ${SERVER_PORT}/tcp"
-echo "[INFO] Reverse listener: ${REVERSE_LISTEN_PORT}/tcp"
+
+# Klucz może otworzyć wyłącznie reverse listener na wskazanym porcie.
+# Nie zezwalamy na terminal, X11 ani agent forwarding.
+printf 'no-pty,no-agent-forwarding,no-X11-forwarding,permitlisten="%s" %s %s %s\n' \
+    "$REVERSE_LISTEN_PORT" \
+    "$KEY_TYPE" \
+    "$KEY_DATA" \
+    "${KEY_COMMENT:-reverse-ssh-client}" \
+    > /home/container/.ssh/authorized_keys
+
+chmod 600 /home/container/.ssh/authorized_keys
+
+echo "[INFO] Reverse SSH Gateway starting."
+echo "[INFO] Dropbear version:"
+dropbear -V
+
+echo "[INFO] SSH port: ${SERVER_PORT}"
+echo "[INFO] Reverse forwarding port: ${REVERSE_LISTEN_PORT}"
 echo "[INFO] SSH account: tunel-ssh"
-echo "[INFO] Host public key:"
-ssh-keygen -y -f /home/container/.ssh-host/ssh_host_ed25519_key
-echo "[INFO] Host fingerprint:"
-ssh-keygen -y -f /home/container/.ssh-host/ssh_host_ed25519_key | ssh-keygen -lf -
-exec /usr/sbin/sshd -D -e
+echo "[INFO] Host key fingerprint:"
+dropbearkey -y -f "$HOSTKEY" | ssh-keygen -lf -
+
+# -F: foreground
+# -E: logowanie na stderr
+# -s: wyłączenie haseł
+# -j: wyłączenie lokalnego TCP forwarding
+# -a: udostępnianie zdalnych portów na wszystkich interfejsach
+# -p: port SSH
+# -r: trwały klucz hosta
+# -c: wymuszona komenda, brak interaktywnej powłoki
+exec dropbear \
+    -F \
+    -E \
+    -s \
+    -j \
+    -a \
+    -T 3 \
+    -K 30 \
+    -I 0 \
+    -p "0.0.0.0:${SERVER_PORT}" \
+    -r "$HOSTKEY" \
+    -c /usr/bin/false
