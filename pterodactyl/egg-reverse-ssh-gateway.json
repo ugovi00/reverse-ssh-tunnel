@@ -10,7 +10,7 @@
   "description": "Dynamic Dropbear SSH gateway. Uses SERVER_PORT for the SSH listener and REVERSE_LISTEN_PORT for the public reverse-forward allocation.",
   "features": [],
   "docker_images": {
-    "local/reverse-ssh-gateway:dynamic": "local/reverse-ssh-gateway:dynamic"
+  "ghcr.io/ugovi00/reverse-ssh-gateway:latest": "ghcr.io/ugovi00/reverse-ssh-gateway:latest"
   },
   "file_denylist": [],
   "startup": "/usr/local/bin/entrypoint.sh",
