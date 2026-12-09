@@ -6,8 +6,8 @@
   },
   "exported_at": "2026-11-27T00:00:00+00:00",
   "name": "Dynamic Reverse SSH Gateway",
-  "author": "admin@example.com",
-  "description": "Dynamic Dropbear SSH gateway. Uses SERVER_PORT for the SSH listener and REVERSE_LISTEN_PORT for the public reverse-forward allocation.",
+  "author": "ugovi00@gmail.com",
+  "description": "Non-root Reverse SSH Gateway using Dropbear. SSH uses SERVER_PORT and reverse forwarding uses REVERSE_LISTEN_PORT."
   "features": [],
   "docker_images": {
   "ghcr.io/ugovi00/reverse-ssh-gateway:latest": "ghcr.io/ugovi00/reverse-ssh-gateway:latest"
