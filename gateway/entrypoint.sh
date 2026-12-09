@@ -60,8 +60,13 @@ dropbear -V
 echo "[INFO] SSH port: ${SERVER_PORT}"
 echo "[INFO] Reverse forwarding port: ${REVERSE_LISTEN_PORT}"
 echo "[INFO] SSH account: tunel-ssh"
-echo "[INFO] Host key fingerprint:"
-dropbearkey -y -f "$HOSTKEY" | ssh-keygen -lf -
+echo "[INFO] Host public key:"
+dropbearkey -y -f "$HOSTKEY"
+
+echo "[INFO] Host fingerprint:"
+dropbearkey -y -f "$HOSTKEY" | \
+    awk '/^ssh-ed25519 / { print $0 }' | \
+    ssh-keygen -lf /dev/stdin 2>/dev/null || true
 
 # -F: foreground
 # -E: logowanie na stderr
