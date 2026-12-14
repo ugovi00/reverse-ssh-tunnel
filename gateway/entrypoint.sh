@@ -1,6 +1,20 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
+# Persist the complete console stream while keeping it visible in Pterodactyl.
+# /home/container is the server's persistent Pterodactyl volume.
+LOG_DIR="${LOG_DIR:-/home/container/logs}"
+LOG_FILE="${LOG_FILE:-${LOG_DIR}/latest.log}"
+
+mkdir -p "$LOG_DIR"
+if ! touch "$LOG_FILE"; then
+    echo "[ERROR] Cannot write gateway log file: $LOG_FILE" >&2
+    exit 1
+fi
+
+exec > >(tee -a "$LOG_FILE") 2>&1
+
+
 : "${SERVER_PORT:?Pterodactyl must provide SERVER_PORT}"
 : "${REVERSE_LISTEN_PORT:?Set the additional reverse allocation port}"
 : "${TUNNEL_PUBLIC_KEY:?Set PC SSH public key in the Egg}"

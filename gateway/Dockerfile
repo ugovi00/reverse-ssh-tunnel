@@ -33,17 +33,22 @@ FROM debian:bookworm-slim
 ENV DEBIAN_FRONTEND=noninteractive
 ENV HOME=/home/container
 
+# Match the Pterodactyl runtime identity observed for this server.
+# Override at build time if your Wings node uses a different container GID.
+ARG PTERODACTYL_UID=999
+ARG PTERODACTYL_GID=987
+
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     zlib1g \
     bash \
     passwd \
     && rm -rf /var/lib/apt/lists/* \
-    && groupadd --gid 993 container \
-    && useradd --uid 999 --gid 993 --no-create-home \
+    && groupadd --gid "${PTERODACTYL_GID}" container \
+    && useradd --uid "${PTERODACTYL_UID}" --gid "${PTERODACTYL_GID}" --no-create-home \
        --home-dir /home/container --shell /bin/sh tunel-ssh \
-    && mkdir -p /home/container /run/dropbear \
-    && chown 999:993 /home/container /run/dropbear
+    && mkdir -p /home/container /home/container/logs /run/dropbear \
+    && chown -R "${PTERODACTYL_UID}:${PTERODACTYL_GID}" /home/container /run/dropbear
 
 COPY --from=build /out/dropbear /usr/local/bin/dropbear
 COPY --from=build /out/dropbearkey /usr/local/bin/dropbearkey
@@ -51,7 +56,7 @@ COPY gateway/entrypoint.sh /usr/local/bin/entrypoint.sh
 
 RUN chmod 0755 /usr/local/bin/dropbear /usr/local/bin/dropbearkey /usr/local/bin/entrypoint.sh
 
-USER 999:993
+USER ${PTERODACTYL_UID}:${PTERODACTYL_GID}
 
 WORKDIR /home/container
 

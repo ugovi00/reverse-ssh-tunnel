@@ -7,16 +7,16 @@
   "exported_at": "2026-11-27T00:00:00+00:00",
   "name": "Dynamic Reverse SSH Gateway",
   "author": "ugovi00@gmail.com",
-  "description": "Non-root Reverse SSH Gateway using Dropbear. SSH uses SERVER_PORT and reverse forwarding uses REVERSE_LISTEN_PORT."
+  "description": "Non-root Reverse SSH Gateway using Dropbear. SSH uses SERVER_PORT and reverse forwarding uses REVERSE_LISTEN_PORT.",
   "features": [],
   "docker_images": {
-  "ghcr.io/ugovi00/reverse-ssh-gateway:latest": "ghcr.io/ugovi00/reverse-ssh-gateway:latest"
+    "ghcr.io/ugovi00/reverse-ssh-gateway:latest": "ghcr.io/ugovi00/reverse-ssh-gateway:latest"
   },
   "file_denylist": [],
   "startup": "/usr/local/bin/entrypoint.sh",
   "config": {
     "files": "{}",
-    "startup": "{\"done\":\"[INFO] Reverse SSH gateway is starting.\",\"userInteraction\":[]}",
+    "startup": "{\"done\":\"[INFO] Reverse SSH Gateway starting.\",\"userInteraction\":[]}",
     "logs": "{\"custom\":false,\"location\":\"logs/latest.log\"}",
     "stop": "^C"
   },
