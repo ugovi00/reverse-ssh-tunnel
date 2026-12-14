@@ -1,19 +1,36 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Persist the complete console stream while keeping it visible in Pterodactyl.
-# /home/container is the server's persistent Pterodactyl volume.
+# ============================================================
+# DAILY LOGGING
+# Logs are stored in the persistent Pterodactyl volume.
+# Example: /home/container/logs/logs-10.12.2026.log
+# ============================================================
+
 LOG_DIR="${LOG_DIR:-/home/container/logs}"
-LOG_FILE="${LOG_FILE:-${LOG_DIR}/latest.log}"
 
 mkdir -p "$LOG_DIR"
+
+LOG_DATE="$(date +'%d.%m.%Y')"
+LOG_FILE="${LOG_DIR}/logs-${LOG_DATE}.log"
+
 if ! touch "$LOG_FILE"; then
     echo "[ERROR] Cannot write gateway log file: $LOG_FILE" >&2
     exit 1
 fi
 
+# Save complete console output to the daily log file.
+# Keep output visible in the Pterodactyl console.
 exec > >(tee -a "$LOG_FILE") 2>&1
 
+echo "============================================================"
+echo "[INFO] Gateway startup: $(date '+%d.%m.%Y %H:%M:%S')"
+echo "[INFO] Log file: $LOG_FILE"
+echo "============================================================"
+
+# ============================================================
+# ENVIRONMENT VALIDATION
+# ============================================================
 
 : "${SERVER_PORT:?Pterodactyl must provide SERVER_PORT}"
 : "${REVERSE_LISTEN_PORT:?Set the additional reverse allocation port}"
@@ -31,14 +48,24 @@ if (( SERVER_PORT == REVERSE_LISTEN_PORT )); then
     exit 1
 fi
 
+# ============================================================
+# USER INFORMATION
+# ============================================================
+
 echo "[INFO] Running as:"
 id
 
-# Katalogi znajdują się na trwałym wolumenie Pterodactyl.
+# ============================================================
+# PERSISTENT SSH DIRECTORIES
+# ============================================================
+
 install -d -m 700 /home/container/.ssh
 install -d -m 700 /home/container/.ssh-host
 
-# Klucz hosta Dropbear jest osobny od dotychczasowego klucza OpenSSH.
+# ============================================================
+# DROPBEAR HOST KEY
+# ============================================================
+
 HOSTKEY=/home/container/.ssh-host/dropbear_ed25519_host_key
 
 if [[ ! -s "$HOSTKEY" ]]; then
@@ -48,7 +75,10 @@ fi
 
 chmod 600 "$HOSTKEY"
 
-# Walidacja klucza publicznego.
+# ============================================================
+# PUBLIC KEY VALIDATION
+# ============================================================
+
 read -r KEY_TYPE KEY_DATA KEY_COMMENT <<< "$TUNNEL_PUBLIC_KEY"
 
 if [[ "$KEY_TYPE" != "ssh-ed25519" || -z "${KEY_DATA:-}" ]]; then
@@ -56,8 +86,13 @@ if [[ "$KEY_TYPE" != "ssh-ed25519" || -z "${KEY_DATA:-}" ]]; then
     exit 1
 fi
 
-# Klucz może otworzyć wyłącznie reverse listener na wskazanym porcie.
-# Nie zezwalamy na terminal, X11 ani agent forwarding.
+# ============================================================
+# AUTHORIZED KEYS
+# ============================================================
+
+# Allow only reverse forwarding on the configured port.
+# Disable terminal, agent and X11 forwarding.
+
 printf 'no-pty,no-agent-forwarding,no-X11-forwarding,permitlisten="%s" %s %s %s\n' \
     "$REVERSE_LISTEN_PORT" \
     "$KEY_TYPE" \
@@ -67,6 +102,10 @@ printf 'no-pty,no-agent-forwarding,no-X11-forwarding,permitlisten="%s" %s %s %s\
 
 chmod 600 /home/container/.ssh/authorized_keys
 
+# ============================================================
+# GATEWAY INFORMATION
+# ============================================================
+
 echo "[INFO] Reverse SSH Gateway starting."
 echo "[INFO] Dropbear version:"
 dropbear -V
@@ -74,6 +113,7 @@ dropbear -V
 echo "[INFO] SSH port: ${SERVER_PORT}"
 echo "[INFO] Reverse forwarding port: ${REVERSE_LISTEN_PORT}"
 echo "[INFO] SSH account: tunel-ssh"
+
 echo "[INFO] Host public key:"
 dropbearkey -y -f "$HOSTKEY"
 
@@ -82,14 +122,19 @@ dropbearkey -y -f "$HOSTKEY" | \
     awk '/^ssh-ed25519 / { print $0 }' | \
     ssh-keygen -lf /dev/stdin 2>/dev/null || true
 
+# ============================================================
+# START DROPBEAR
+# ============================================================
+
 # -F: foreground
-# -E: logowanie na stderr
-# -s: wyłączenie haseł
-# -j: wyłączenie lokalnego TCP forwarding
-# -a: udostępnianie zdalnych portów na wszystkich interfejsach
-# -p: port SSH
-# -r: trwały klucz hosta
-# -c: wymuszona komenda, brak interaktywnej powłoki
+# -E: logging to stderr
+# -s: disable password authentication
+# -j: disable local TCP forwarding
+# -a: allow remote ports on all interfaces
+# -p: SSH port
+# -r: persistent host key
+# -c: forced command, no interactive shell
+
 exec dropbear \
     -F \
     -E \
